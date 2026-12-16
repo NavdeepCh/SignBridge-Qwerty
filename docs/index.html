@@ -9,20 +9,20 @@
 #results{overflow-wrap:anywhere;line-height:2}#results span{display:inline-block;background:#fff0df;padding:0 7px;margin:3px;border-radius:6px}
 @media(max-width:800px){body.testing header small{display:none}body.testing article{padding:10px}body.testing canvas{max-height:34vh;object-fit:contain}body.testing section{gap:8px}body.testing #symbol{font-size:42px}body.testing article h2{margin:2px 0}body.testing button{padding:10px}}
 #symbol{font-size:clamp(32px,5vw,68px);overflow-wrap:anywhere}article{min-width:0}#engine{flex:1;min-width:170px}</style>
-<main><header><b>◩ &nbsp;SignBridge</b><small>ISL fingerspelling &nbsp; / &nbsp; On this device</small><button id=mode aria-pressed=false>A–Z test</button></header>
+<main><header><b>◩ &nbsp;SignBridge</b><small>ISL fingerspelling &nbsp; / &nbsp; On this device</small><button id=mode aria-pressed=false>Test A–Z + 1–9</button></header>
 <div class=row style="margin-bottom:14px"><select id=task aria-label="Recognition mode"><option value=abc>Letters · A–Z</option><option value=num>Numbers · 1–9</option><option value=words>My words</option></select><small id=engine role=status>Loading two-hand model…</small></div><section><article><video hidden playsinline muted></video><canvas width=640 height=480></canvas><div class=row style="margin-top:14px"><button class=go id=start disabled>Start camera</button><span id=status role=status>Loading hand tracker…</span><label><input id=mirror type=checkbox checked>Mirror</label></div></article>
 <article><div id=practice hidden>
 <div class=row style="gap:20px"><div id=pose role=img></div><div><h2 id=step></h2><b id=target></b><br><small>Match this pose</small></div></div>
 <div id=feedback role=status></div>
-<div class=row><button id=previous>Back</button><button id=retry>Retry</button><button class=dark id=next>Next →</button></div>
+<div class=row><button id=previous>Back</button><button id=check class=dark disabled>Check sign</button><button class=dark id=next>Next →</button><button id=review hidden>Results</button></div>
 </div><div id=results hidden></div><div id=live><h2>Current sign</h2><div class=row><span id=symbol>–</span><small id=score>Waiting for camera</small></div><progress id=hold value=0 max=1></progress>
 <div id=typing><div class=row><button class=dark id=add disabled>Add sign</button><label><input type=checkbox id=auto>Auto-add after 1 second</label></div>
 <h2>Text</h2><textarea id=out rows=3 placeholder="Your text appears here" aria-label="Recognized text"></textarea><div class=row><button id=space>Space</button><button id=back>⌫ Delete</button><button id=copy>Copy</button><button id=say>Read aloud</button><button id=clear>Clear</button></div>
 <p>Hold a sign steady. Lower both hands to repeat a character. You can edit the text directly.</p></div></div></article></section>
-<details open><summary>Teach a sign or correct a prediction</summary><p>Choose a character, click Teach, then hold the pose for two seconds. Repeat at slightly different angles. Personal examples take priority for similar poses. Teach 0 in Numbers mode. In My words, assign your own short word to a static pose. Moving signs are unsupported.</p>
+<details id=teachPanel open><summary>Teach a sign or correct a prediction</summary><p>Choose a character, click Teach, then hold the pose for two seconds. Repeat at slightly different angles. Personal examples take priority for similar poses. During a test, use Teach to save a correction, then check the sign again. Teach 0 in Numbers mode. In My words, assign your own short word to a static pose. Moving signs are unsupported.</p>
 <div class=row><input hidden id=word maxlength=18 placeholder="Word to teach" aria-label="Word to teach" style="padding:12px;max-width:100%"><select aria-label="Character" id=letter></select><button class=dark id=teach disabled>Teach</button><button id=forget>Forget selected</button><small id=count></small></div><p id=note role=status></p></details>
 <details><summary>Sign guide · A–Z and 1–9</summary><p>Keep hands well lit and fully visible. Try switching Mirror if predictions look wrong. The A–Z model uses both hands. Guide poses come from a different dataset and may vary. The number model reads one hand. Unfamiliar poses can still produce confident guesses. Scores are model outputs, not measured accuracy.</p><img alt="ISL reference poses from MaitreeVaria" src="https://navdeepch.github.io/SignBridge/guide.png"></details>
-<footer><small>Camera frames stay on this device. Personal hand coordinates are saved in this browser when storage is available. &nbsp; <a href="https://github.com/MaitreeVaria/Indian-Sign-Language-Detection">Digits & guide · MaitreeVaria</a> · <a href="https://github.com/nitibudania/real-time-isl-recognition">A–Z · Nitibudania</a> · Google MediaPipe · <a href="https://github.com/NavdeepCh/SignBridge-Qwerty">Team Qwerty fork</a></small></footer>
+<p id=coverage></p><footer><small>Camera frames stay on this device. Personal hand coordinates are saved in this browser when storage is available. &nbsp; <a href="https://github.com/MaitreeVaria/Indian-Sign-Language-Detection">Digits & guide · MaitreeVaria</a> · <a href="https://github.com/nitibudania/real-time-isl-recognition">A–Z · Nitibudania</a> · Google MediaPipe · <a href="https://github.com/NavdeepCh/SignBridge-Qwerty">Team Qwerty fork</a></small></footer>
 <details><summary>MediaPipe · Apache 2.0 license</summary><pre style="white-space:pre-wrap">
                                  Apache License
                            Version 2.0, January 2004
@@ -303,23 +303,86 @@ if(!a.length||a.includes(null))return []
 if(a.length===1)return a[0]
 let [l,r]=hands.map(x=>x[0]),scale=Math.max(...hands.map(x=>Math.hypot(x[9].x-x[0].x,.75*(x[9].y-x[0].y))),.04)
 return [...a.flat(),...Array(6).fill([(r.x-l.x)/scale,.75*(r.y-l.y)/scale]).flat()]}
-function classify(a){
-let best=.115,key=''
-for(let k in db)if((task.value==='words'?k.startsWith('@'):task.value==='num'?/^[0-9]$/.test(k):/^[A-Z]$/.test(k)))for(let b of db[k])if(b.length===a.length){
-let d=Math.sqrt(a.reduce((s,v,i)=>s+(v-b[i])**2,0)/a.length)
-if(d<best){key=k;best=d}}
-if(key)return [key.replace(/^@/,''),'Personal sign']
-if(task.value==='words')return ['','Teach a word or try a saved pose']
-if(task.value==='abc'&&network){
- if(!vector)return ['','Separate your hands slightly']
- const {letter,score}=network(vector);
- return score>=.86?[letter,'Model score '+Math.round(score*100)+'%']:['','Uncertain · adjust your pose']
+const gallery=[],digits='123456789',single='CILOUV';
+let tracked=[],lastSeen=0;
+function reflect(a){
+ const flip=x=>x.map((v,i)=>i%2?v:-v);
+ return a.length===42?flip(a):[...flip(a.slice(42,84)),...flip(a.slice(0,42)),...a.slice(84).map((v,i)=>i%2?-v:v)];
 }
-if(task.value==='num'&&a.length>42)return ['','Show one hand']
-let [k,p]=predict(a.slice(0,42))
-if(a.length>42){let [j,q]=predict(a.slice(42,84));if(k!==j&&Math.min(p,q)>.85)return ['','Two predictions · teach this pose'];if(q>p){k=j;p=q}}
-if((task.value==='num')!==/^[1-9]$/.test(k))return ['','Try a different angle']
-return p>=.85?[k,'Model score '+Math.round(p*100)+'%']:['','Try another angle']}
+function distance(a,b){
+ if(a.length!==b.length)return Infinity;
+ let sum=0,n=a.length===42?42:84;
+ for(let i=0;i<n;i++)sum+=(a[i]-b[i])**2;
+ if(n===84)sum+=.55*((a[84]-b[84])**2+(a[85]-b[85])**2);
+ return Math.sqrt(sum/n);
+}
+function lookup(a,bank,limit){
+ const scores=new Map(),mirror=reflect(a);
+ for(const [k,b] of bank){
+  if(task.value==='words'?!k.startsWith('@'):task.value==='num'?!/^[0-9]$/.test(k):!/^[A-Z]$/.test(k))continue;
+  const d=Math.min(distance(a,b),distance(mirror,b));
+  if(d<limit&&d<(scores.get(k)??Infinity))scores.set(k,d);
+ }
+ const ranked=[...scores].sort((a,b)=>a[1]-b[1]);
+ return ranked.length&&(!ranked[1]||ranked[0][1]<.87*ranked[1][1])?ranked[0][0]:'';
+}
+async function learnGuide(){
+ const img=new Image();img.crossOrigin='anonymous';img.src=document.querySelector('img').src;
+ await img.decode();
+ const tile=document.createElement('canvas');tile.width=384;tile.height=288;
+ const g=tile.getContext('2d'),found=new Set();
+ for(const size of [274,218]){
+  for(const [n,k] of [...digits+letters].entries()){
+   const count=digits.includes(k)||single.includes(k)?1:2;
+   g.fillStyle='#100f19';g.fillRect(0,0,384,288);
+   g.drawImage(img,n%7*166,Math.floor(n/7)*164.4,166,164,192-size/2,144-size/2,size,size);
+   const hands=detector.detect(tile).landmarks;
+   if(hands.length===count){
+    const f=features(hands);
+    if(f.length){gallery.push([k,f]);found.add(k)}
+   }
+   if(n%5===0){$('status').textContent='Reading guide · '+found.size+' poses';await new Promise(r=>setTimeout(r,0))}
+  }
+ }
+ $('coverage').textContent='Guide matching active for '+found.size+' of 35 poses. Other signs use the classifiers or your examples.';
+}
+// Keep number gestures separate from similar letter shapes, e.g. V and 2.
+function numberShape(h){
+ const d=(i,j)=>Math.hypot((h[i].x-h[j].x)*640,(h[i].y-h[j].y)*480);
+ const palm=d(0,9);
+ if(palm<12)return '';
+ const straight=i=>d(i,i-3)>.88*(d(i,i-1)+d(i-1,i-2)+d(i-2,i-3))&&d(i,0)>1.12*d(i-2,0);
+ const pattern=[8,12,16,20].map(i=>+straight(i)).join('');
+ const spread=d(4,5)>.8*palm&&d(4,17)>1.23*d(5,17)&&d(4,0)>1.1*palm;
+ if(pattern==='0000'&&h[4].y>h[0].y&&d(4,5)>.95*palm)return '9';
+ if(pattern==='0000'&&d(8,5)>.43*palm&&d(8,5)<.96*palm&&h[6].y<h[10].y-.14*palm/480&&d(8,12)>.38*palm)return '7';
+ if(h[9].y>h[0].y)return '';
+ return ({'1000':'1','1100':spread?'8':'2','1110':'3','1111':spread?'5':'4','0001':'6'})[pattern]||'';
+}
+function classify(a){
+ const personal=lookup(a,Object.entries(db).flatMap(([k,rows])=>rows.map(row=>[k,row])),.125);
+ if(personal)return [personal.replace(/^@/,''),'Personal sign'];
+ if(task.value==='words')return ['','Teach a word or try a saved pose'];
+ const reference=lookup(a,gallery,a.length===42?.14:.18);
+ if(task.value==='num'){
+  if(a.length!==42)return ['','Show one hand'];
+  const shape=tracked.length===1?numberShape(tracked[0]):'';
+  if(reference)return [reference,'Guide match'];
+  const options=[predict(a),predict(reflect(a))].filter(([k,p])=>digits.includes(k)&&p>=.85).sort((a,b)=>b[1]-a[1]);
+  if(shape&&(!options.length||options[0][0]===shape||!['7','9'].includes(shape)))return [shape,'Finger positions'];
+  return options.length?[options[0][0],'Number model']:['','Turn your palm toward the camera'];
+ }
+ if(reference)return [reference,'Guide match'];
+ if(network&&vector){
+  const {letter,score}=network(vector);
+  if(score>=.86)return [letter,'Two-hand model · '+Math.round(score*100)+'%'];
+ }
+ const choices=[predict(a.slice(0,42))];
+ if(a.length>42)choices.push(predict(a.slice(42,84)));
+ const valid=choices.filter(([k,p])=>letters.includes(k)&&p>.93&&(a.length===42||!single.includes(k)));
+ if(valid.length&&valid.every(v=>v[0]===valid[0][0]))return [valid[0][0],'Secondary model'];
+ return ['','Uncertain · adjust your pose'];
+}
 function reset(){last=ready='';$('add').disabled=true;$('hold').value=0;$('symbol').textContent='–'}
 function append(){if(!ready)return;out.value+=ready+(task.value==='words'?' ':'');locked=ready;ready='';$('add').disabled=true}
 $('say').onclick=()=>{if(!window.speechSynthesis||!out.value.trim())return; speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(out.value))};
@@ -327,52 +390,85 @@ $('add').onclick=append;$('space').onclick=()=>out.value+=' ';$('back').onclick=
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(out.value);$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy',1200)}catch{out.select();$('note').textContent='Press Ctrl+C to copy.'}}
 function endTeach(){task.disabled=testing;$('word').disabled=false;training=0;$('letter').disabled=$('forget').disabled=$('mirror').disabled=false;$('teach').textContent='Teach'}
 $('teach').onclick=()=>{if(training){endTeach();$('note').textContent='Cancelled';return}if(chosen()==='@'){$('note').textContent='Enter a word first.';return}
-task.disabled=$('word').disabled=true;if(testing&&pos<26)answers[pos]=null;training=performance.now();samples=[];reset();$('letter').disabled=$('forget').disabled=$('mirror').disabled=true;$('teach').textContent='Cancel';$('note').textContent='Get ready…'}
+task.disabled=$('word').disabled=true;if(testing&&pos<35){trial=0;answers[pos]=null;$('check').disabled=true;$('next').disabled=false};training=performance.now();samples=[];reset();$('letter').disabled=$('forget').disabled=$('mirror').disabled=true;$('teach').textContent='Cancel';$('note').textContent='Get ready…'}
 
-const letters='ABCDEFGHIJKLMNOPQRSTUVWXYZ',answers=Array(26).fill(null)
-let testing=false,pos=0
+const letters='ABCDEFGHIJKLMNOPQRSTUVWXYZ',sequence=letters+digits,answers=Array(35).fill(null)
+let testing=false,pos=0,trial=0,votes=[],previousMode='abc';
+function promptTest(){
+ if(!testing||pos>=35)return
+ const a=answers[pos],target=sequence[pos],ok=a===target
+ $('feedback').style.color=a&&!ok?'#9b3906':'#006755'
+ $('feedback').textContent=a?(ok?'Matched · '+a:a==='?'?'No stable sign detected':a==='-'?'Skipped':'Expected '+target+' · saw '+a):stream?'Make the pose, then press Check sign.':'Start the camera to check this pose.'
+ $('check').disabled=!stream||!!trial||!!training
+ $('check').textContent=a?'Retry':'Check sign'
+ $('next').textContent=pos===34?'Finish':a?'Next →':'Skip →'
+ $('next').disabled=!!trial
+}
 function showStep(){
  if(training){endTeach();$('note').textContent=''}
- reset();locked=''
- const done=pos===26,letter=letters[pos]
+ trial=0;votes=[];reset();locked=''
+ const done=pos===35,letter=sequence[pos]
  $('practice').hidden=!testing||done
  $('results').hidden=!testing||!done
  $('live').hidden=testing&&done
  $('typing').hidden=testing
  $('score').textContent=stream?'Show a sign':'Waiting for camera'
+ $('teachPanel').hidden=testing&&done
  if(!testing)return
  if(done){
- const correct=answers.filter((a,i)=>a===letters[i]).length,skipped=answers.filter(a=>!a).length
- $('results').innerHTML='<h2>Alphabet test complete</h2><strong>'+correct+' of 26 matched</strong><p>'+skipped+' skipped · '+(26-correct-skipped)+' different predictions</p><p>Target → prediction</p>'+answers.map((a,i)=>a===letters[i]?'':'<span>'+letters[i]+' → '+(a||'skipped')+'</span>').join('')+'<p>These results apply to this attempt only.</p><button class=dark id=again>Start again</button>'
+ const correct=answers.filter((a,i)=>a===sequence[i]).length,skipped=answers.filter(a=>a==='-').length,missed=answers.filter(a=>a==='?').length
+ $('results').innerHTML='<h2>Test complete</h2><strong>'+correct+' of 35 matched</strong><p>'+skipped+' skipped · '+missed+' unclear · '+(35-correct-skipped-missed)+' different signs</p><p>Choose a result to retry it.</p>'+answers.map((a,i)=>'<button data-step="'+i+'" style="margin:3px;background:'+(a===sequence[i]?'#dcf8eb':'#ffebdb')+'">'+sequence[i]+' → '+(a==='-'?'skip':a==='?'?'unclear':a)+'</button>').join('')+'<p><button class=dark id=again>Start again</button></p>'
+ $('results').querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>{pos=Number(b.dataset.step);showStep()})
  $('again').onclick=()=>{answers.fill(null);pos=0;showStep()}
  return}
- const n=pos+9
+ task.value=pos<26?'abc':'num';changeMode()
+ const n=(digits+letters).indexOf(letter)
  $('pose').style.backgroundPosition=(n%7)*100/6+'% '+(Math.floor(n/7)*164.4/688*100)+'%'
  $('pose').setAttribute('aria-label','ISL reference for '+letter)
- $('step').textContent='Letter '+(pos+1)+' of 26'
+ $('step').textContent='Sign '+(pos+1)+' of 35'
  $('target').textContent=letter
  $('previous').disabled=!pos
- $('next').textContent=pos===25?'Finish':'Next →'
  $('letter').value=letter;count()
+ $('review').hidden=answers.includes(null)
  promptTest()
-}
-function promptTest(){
- let result=answers[pos]
- $('feedback').textContent=result?(result===letters[pos]?'Matched '+result:'Recorded '+result+' for '+letters[pos])+'. Retry or continue.':stream?'Hold steady for 1 second. Next skips this letter.':'Start the camera to test this pose.'
 }
 $('mode').onclick=()=>{
  if(training)endTeach()
- testing=!testing;task.disabled=testing;if(testing){task.value='abc';changeMode()}document.body.classList.toggle('testing',testing)
- $('mode').textContent=testing?'Exit test':'A–Z test'
+ if(!testing)previousMode=task.value
+ testing=!testing;task.disabled=testing;document.body.classList.toggle('testing',testing)
+ $('mode').textContent=testing?'Exit test':'Test A–Z + 1–9'
  $('mode').setAttribute('aria-pressed',String(testing))
- if(training){endTeach();$('note').textContent=''}
+ if(!testing){task.value=previousMode;changeMode()}
  showStep()
 }
-$('next').onclick=()=>{if(pos<26){pos++;showStep()}}
+$('next').onclick=()=>{if(pos<35&&!trial){answers[pos]??='-';pos++;showStep()}}
 $('previous').onclick=()=>{if(pos>0){pos--;showStep()}}
-$('retry').onclick=()=>{answers[pos]=null;showStep()}
+$('review').onclick=()=>{pos=35;showStep()}
+$('check').onclick=()=>{
+ if(!stream||trial||training||pos>=35)return
+ answers[pos]=null;trial=performance.now();votes=[];reset();promptTest()
+ $('feedback').textContent='Get ready…'
+}
+function vote(k,t){
+ if(!trial)return
+ const elapsed=t-trial
+ $('hold').value=Math.max(0,(elapsed-850)/1500)
+ if(elapsed<850)return
+ votes.push(k)
+ $('feedback').textContent='Hold steady…'
+ if(elapsed<2350)return
+ const counts=new Map()
+ for(const v of votes)if(v)counts.set(v,(counts.get(v)||0)+1)
+ const top=[...counts].sort((a,b)=>b[1]-a[1])[0]
+ answers[pos]=top&&top[1]>=Math.max(4,.65*votes.length)?top[0]:'?'
+ trial=0;promptTest()
+ $('symbol').textContent=answers[pos]==='?'?'–':answers[pos]
+ $('score').textContent='Recorded · '+votes.length+' frames'
+ $('review').hidden=answers.includes(null)
+}
 function update(a,t){
-if(testing&&(pos===26||answers[pos])&&!training)return
+if(testing&&(pos===35||answers[pos])&&!training)return
+if(testing&&!training&&!trial&&$('check').disabled&&stream)promptTest()
 
 if(training){
 let d=t-training,k=chosen()
@@ -380,20 +476,13 @@ if(d>1300&&a.length&&samples.length<12)samples.push(a)
 $('note').textContent=d<1300?'Get ready for '+k:'Hold '+k+' steady…'
 if(d>2600){endTeach();if(samples.length<4||samples.some(b=>b.length!==samples[0].length))$('note').textContent='Tracking changed. Please try again.'
 else{db[k]=[...(db[k]||[]),...samples].slice(-120);locked=k;$('note').textContent='Saved '+k+'. Lower your hands, then try it.';save()}}return}
-if(!a.length){if(testing)promptTest();if(!empty)empty=t;if(t-empty>300)locked='';reset();$('score').textContent='Show a sign';return}
+if(!a.length){if(testing&&trial){vote('',t);return}if(!empty)empty=t;if(t-empty>300)locked='';reset();$('score').textContent='Show a sign';return}
 empty=0
 let [k,s]=classify(a)
 if(k!==last){reset();since=t;last=k}
 $('score').textContent=k&&locked===k?'Added · lower hands to repeat':s
 $('symbol').textContent=k||'–'
-if(testing){
- if(!k){$('feedback').textContent='No clear prediction. Adjust your hands or skip.';return}
- let elapsed=t-since
- $('hold').value=elapsed/1000
- if(elapsed>=1000){answers[pos]=k;promptTest()}
- else $('feedback').textContent='Hold steady to record…'
- return
-}
+if(testing){vote(k,t);return}
 if(!k||locked===k)return
 let dt=t-since;$('hold').value=dt/1000
 if(dt>=350){ready=k;$('add').disabled=false;if($('auto').checked&&dt>=1000)append()}}
@@ -403,37 +492,40 @@ function changeMode(){
  $('letter').replaceChildren();
  for(const k of task.value==='num'?'1234567890':letters)$('letter').add(new Option(k,k));
  count();
- $('engine').textContent=task.value==='words'?'Personal poses only · teach a word below':task.value==='num'?'Single hand · teach zero below':network?'Two-hand model ready · A–Z':'Single-hand fallback · A–Z';
+ $('engine').textContent=task.value==='words'?'Personal poses only · teach a word below':task.value==='num'?'Numbers · show one hand':network?'Two-hand model ready · A–Z':'Single-hand fallback · A–Z';
 }
 task.onchange=changeMode;
 $('mirror').onchange=()=>{reset();locked=''};
 function frame(t){
 if(!stream)return
 if(v.readyState>=2&&v.currentTime!==prev){
-prev=v.currentTime;ctx.save();if($('mirror').checked){ctx.translate(640,0);ctx.scale(-1,1)}ctx.drawImage(v,0,0,640,480);ctx.restore()
+if(t-lastSeen>350)reset();lastSeen=t;prev=v.currentTime;ctx.save();if($('mirror').checked){ctx.translate(640,0);ctx.scale(-1,1)}ctx.drawImage(v,0,0,640,480);ctx.restore()
 try{const result=detector.detectForVideo(c,t),h=result.landmarks;
-vector=new Float64Array(126);
+tracked=h;vector=new Float64Array(126);
 const slots=new Set();
 for(let i=0;i<h.length;i++){
  const side=(result.handedness||result.handednesses)?.[i]?.[0]?.categoryName;
  const values=normalize(h[i]);
- if(!side||slots.has(side)||!values){vector=null;break}
+ if(!values){vector=null;break}
+ if(!side||slots.has(side)){vector.set(values,slots.has('Left')?63:0);continue}
  slots.add(side);vector.set(values,side==='Left'?0:63);
 }
 for(let hand of h)for(let p of hand){ctx.beginPath();ctx.arc(p.x*640,p.y*480,3,0,7);ctx.fillStyle='#86ffcd';ctx.fill()}
 update(features(h),t)}catch(e){stopCam();$('status').textContent=e.message;return}}
 requestAnimationFrame(frame)}
-function stopCam(){stream?.getTracks().forEach(t=>t.stop());stream=null;v.srcObject=null;reset();locked='';endTeach();$('teach').disabled=true;$('start').textContent='Start camera';$('status').textContent='Camera off';$('score').textContent='Waiting for camera';splash();if(testing&&pos<26)promptTest()}
+function stopCam(){trial=0;stream?.getTracks().forEach(t=>t.stop());stream=null;v.srcObject=null;reset();locked='';endTeach();$('teach').disabled=true;$('start').textContent='Start camera';$('status').textContent='Camera off';$('score').textContent='Waiting for camera';splash();if(testing&&pos<35)promptTest()}
 $('start').onclick=async()=>{if(stream)return stopCam()
 $('start').disabled=true
-try{stream=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480},audio:false});v.srcObject=stream;await v.play();$('teach').disabled=false;$('start').textContent='Stop camera';$('status').textContent='Live · local processing';requestAnimationFrame(frame)}
+try{stream=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480},audio:false});prev=-1;v.srcObject=stream;stream.getVideoTracks()[0].onended=()=>{if(stream)stopCam()};await v.play();$('teach').disabled=false;$('start').textContent='Stop camera';$('status').textContent='Live · local processing';promptTest();requestAnimationFrame(frame)}
 catch(e){stopCam();$('status').textContent='Check camera permissions in Chrome or Edge. '+e.name}finally{$('start').disabled=false}}
 onpagehide=stopCam
 async function init(){
 try{network=await loadAlphabet()}catch(e){console.warn(e)}
 changeMode();
 let {HandLandmarker}=await import(url(assets[1]))
-detector=await HandLandmarker.createFromOptions({wasmLoaderPath:url(assets[2]),wasmBinaryPath:url(assets[3],'application/wasm')},{baseOptions:{modelAssetBuffer:bytes(assets[4])},runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.45})
+detector=await HandLandmarker.createFromOptions({wasmLoaderPath:url(assets[2]),wasmBinaryPath:url(assets[3],'application/wasm')},{baseOptions:{modelAssetBuffer:bytes(assets[4])},runningMode:'IMAGE',numHands:2,minHandDetectionConfidence:.32,minHandPresenceConfidence:.35})
+try{await learnGuide()}catch(e){$('coverage').textContent='Guide matching unavailable · using trained models.'}
+await detector.setOptions({runningMode:'VIDEO',minHandDetectionConfidence:.45,minHandPresenceConfidence:.45})
 $('start').disabled=false;$('status').textContent='Ready · allow camera access'}
 init().catch(e=>{$('status').textContent='Model load failed. '+e.message;console.error(e)})
 </script></html>
