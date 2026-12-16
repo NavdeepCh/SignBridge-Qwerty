@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SignBridge | Camera preview</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:4vw;max-width:1140px;background:#f5f7fa;color:#152343;font:16px/1.5 system-ui}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+b{font-size:24px;letter-spacing:-1px}span{color:#5044cf}a{color:#463ac1}
+main{display:grid;grid-template-columns:1.6fr 1fr;gap:22px;margin:32px 0}
+section{background:white;border:1px solid #dee4ef;border-radius:22px;padding:22px;min-width:0}
+video{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;transform:scaleX(-1);background:#142038;border-radius:14px}
+button{border:none;border-radius:10px;padding:13px 18px;font:inherit;font-weight:600;background:#5044cf;color:white;cursor:pointer}
+button:disabled{background:#edf0f6;color:#64718a;cursor:default}
+textarea{display:block;width:100%;margin:20px 0;font:inherit;border:1px solid #cbd3e0;padding:14px;border-radius:12px}
+h1{margin:0;font-size:24px}p,footer{color:#51617c}
+@media(max-width:720px){main{grid-template-columns:1fr}section{padding:16px}}
+</style>
+<header><b>Sign<span>Bridge</span></b>Camera preview</header>
+<main><section aria-label="Camera"><video autoplay muted playsinline></video>
+<p role="status" id="state">Camera off. Video stays on this device.</p>
+<button id="on">Start camera</button> <button id="off" disabled>Stop camera</button></section>
+<section><h1>Text to speech</h1><p>Sign recognition is unavailable because the web model is missing. You can type a message to hear it aloud.</p>
+<textarea rows="6" aria-label="Message" placeholder="Type your message…"></textarea>
+<button id="speak">Read aloud</button> <button id="cancel">Stop</button><p role="status" id="voice"></p></section></main>
+<footer>Based on Team Qwerty’s SIH 2024 project<a href="https://github.com/NavdeepCh/SignBridge-Qwerty">View source ↗</a></footer>
+<script>
+const $=s=>document.querySelector(s),video=$('video'),start=$('#on'),stopBtn=$('#off'),state=$('#state');
+let session=0;
+function stop(){
+ session++;
+ video.srcObject?.getTracks().forEach(t=>t.stop());
+ video.srcObject=null;
+ start.disabled=false;
+ stopBtn.disabled=true;
+ state.textContent='Camera off.';
+}
+start.onclick=async()=>{
+ const id=++session;
+ start.disabled=true;
+ stopBtn.disabled=false;
+ state.textContent='Waiting for camera permission…';
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});
+  if(id!==session)return stream.getTracks().forEach(t=>t.stop());
+  video.srcObject=stream;
+  stream.getVideoTracks()[0].onended=()=>{if(id===session)stop()};
+  state.textContent='Camera on · Preview only';
+ }catch(e){
+  if(id!==session)return;
+  stop();
+  state.textContent=e.name==='NotAllowedError'?'Allow camera access in your browser and try again.':'Camera unavailable. Check your device and retry.';
+ }
+};
+stopBtn.onclick=stop;
+window.addEventListener('pagehide',stop);
+const speech=window.speechSynthesis;
+$('#cancel').onclick=()=>speech?.cancel();
+$('#speak').onclick=()=>{
+ const text=$('textarea').value.trim();
+ const info=$('#voice');
+ if(!speech||!text){info.textContent=speech?'Enter a message first.':'Speech unavailable on this browser.';return}
+ speech.cancel();
+ info.textContent='';
+ const utterance=new SpeechSynthesisUtterance(text);
+ utterance.onerror=e=>{if(!['interrupted','canceled'].includes(e.error))info.textContent='Could not play speech on this device.'};
+ speech.speak(utterance);
+};
+</script></html>
