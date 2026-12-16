@@ -1,3 +1,20 @@
+# SignBridge Qwerty
+
+[Open the live app](https://navdeepch.github.io/SignBridge-Qwerty/) · [Browser source](docs/index.html)
+
+Select **Letters**, wait for **Two-hand model ready**, start the camera and keep your wrists visible. Hold still, then choose Add sign or enable Auto-add. Lower hands briefly to repeat. A–Z test records predictions separately from the reference targets. The guide uses a different dataset, so poses can differ. Try Mirror or save personal examples if a pose is repeatedly wrong.
+
+Numbers uses a one-hand 1–9 classifier. Teach zero manually. My words learns your own static poses from examples stored in this browser. It cannot translate moving signs or full sentences. Video is processed locally. Speech uses your browser's voice service.
+
+## Models and checks
+
+- A–Z uses the [two-hand model and scaler](https://github.com/nitibudania/real-time-isl-recognition/tree/90d7d8f31ea051ee67686b70f891740a46cbbe8e/models). The browser fetches pinned files, checks SHA-256, and reads numeric arrays without running Python pickle code. No license was verified for redistributing these weights.
+- The tracker, [MaitreeVaria guide and secondary classifier](https://github.com/MaitreeVaria/Indian-Sign-Language-Detection) load from [SignBridge](https://github.com/NavdeepCh/SignBridge/tree/main/docs). Keep that deployment available. If the two-hand download fails, the status identifies the single-hand fallback.
+- Run `node tests/alphabet.mjs` with Node 20+ and internet access. On 653 sampled rows of the upstream landmark data, 652 top predictions matched. At the app threshold, 638 matched, one was wrong and 14 were withheld. These rows may overlap training data. This checks the numerical port and does not estimate accuracy on new users.
+- Serve locally with `python -m http.server 8080 -d docs` and open http://localhost:8080. GitHub Pages uses main and /docs.
+
+## Original Team Qwerty project
+
 # Real-Time Translation for Indian Sign Language to Text and Speech
 
 
