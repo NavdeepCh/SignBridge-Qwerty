@@ -1,67 +1,439 @@
-<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SignBridge | Camera preview</title>
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>SignBridge • Fingerspelling</title>
 <style>
-*{box-sizing:border-box}body{margin:auto;padding:4vw;max-width:1140px;background:#f5f7fa;color:#152343;font:16px/1.5 system-ui}
-header,footer{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
-b{font-size:24px;letter-spacing:-1px}span{color:#5044cf}a{color:#463ac1}
-main{display:grid;grid-template-columns:1.6fr 1fr;gap:22px;margin:32px 0}
-section{background:white;border:1px solid #dee4ef;border-radius:22px;padding:22px;min-width:0}
-video{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;transform:scaleX(-1);background:#142038;border-radius:14px}
-button{border:none;border-radius:10px;padding:13px 18px;font:inherit;font-weight:600;background:#5044cf;color:white;cursor:pointer}
-button:disabled{background:#edf0f6;color:#64718a;cursor:default}
-textarea{display:block;width:100%;margin:20px 0;font:inherit;border:1px solid #cbd3e0;padding:14px;border-radius:12px}
-h1{margin:0;font-size:24px}p,footer{color:#51617c}
-@media(max-width:720px){main{grid-template-columns:1fr}section{padding:16px}}
-</style>
-<header><b>Sign<span>Bridge</span></b>Camera preview</header>
-<main><section aria-label="Camera"><video autoplay muted playsinline></video>
-<p role="status" id="state">Camera off. Video stays on this device.</p>
-<button id="on">Start camera</button> <button id="off" disabled>Stop camera</button></section>
-<section><h1>Text to speech</h1><p>Sign recognition is unavailable because the web model is missing. You can type a message to hear it aloud.</p>
-<textarea rows="6" aria-label="Message" placeholder="Type your message…"></textarea>
-<button id="speak">Read aloud</button> <button id="cancel">Stop</button><p role="status" id="voice"></p></section></main>
-<footer>Based on Team Qwerty’s SIH 2024 project<a href="https://github.com/NavdeepCh/SignBridge-Qwerty">View source ↗</a></footer>
-<script>
-const $=s=>document.querySelector(s),video=$('video'),start=$('#on'),stopBtn=$('#off'),state=$('#state');
-let session=0;
-function stop(){
- session++;
- video.srcObject?.getTracks().forEach(t=>t.stop());
- video.srcObject=null;
- start.disabled=false;
- stopBtn.disabled=true;
- state.textContent='Camera off.';
-}
-start.onclick=async()=>{
- const id=++session;
- start.disabled=true;
- stopBtn.disabled=false;
- state.textContent='Waiting for camera permission…';
- try{
-  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});
-  if(id!==session)return stream.getTracks().forEach(t=>t.stop());
-  video.srcObject=stream;
-  stream.getVideoTracks()[0].onended=()=>{if(id===session)stop()};
-  state.textContent='Camera on · Preview only';
- }catch(e){
-  if(id!==session)return;
-  stop();
-  state.textContent=e.name==='NotAllowedError'?'Allow camera access in your browser and try again.':'Camera unavailable. Check your device and retry.';
+*{box-sizing:border-box}body{background:#f3f6f5;color:#132d31;font:16px/1.5 system-ui;margin:0}main{width:min(1120px,94%);margin:auto}header,.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}header{justify-content:space-between;padding:24px 0;font-size:22px;letter-spacing:-1px}small,p{color:#496366;font-size:14px;letter-spacing:0}section{display:grid;grid-template-columns:1.45fr 1fr;gap:18px}article,details{background:white;border-radius:21px;padding:22px;border:1px solid #dae4e1}article:first-child{background:#10282c;color:white;padding:14px}canvas{display:block;width:100%;border-radius:13px;background:#081d20}button,select{font:600 15px system-ui;padding:12px 16px;background:#e9f1ef;border:0;border-radius:11px;color:#144747;cursor:pointer}button:hover{filter:brightness(.94)}button:disabled{opacity:.5;cursor:default}.go{background:#91f2c7;color:#073e35}.dark{background:#006755;color:white}#status{font-size:14px;flex:1;min-width:140px}h2{font-size:12px;text-transform:uppercase;letter-spacing:2px;color:#52716d}#symbol{font-size:68px;line-height:1.2;font-weight:650;color:#006755}progress{width:100%;accent-color:#008668;height:8px}textarea{font:500 26px system-ui;resize:vertical;width:100%;background:#f4f7f6;border:1px solid #dae4e1;border-radius:12px;padding:12px;margin-bottom:9px}details{margin:15px 0}summary{font-weight:600;cursor:pointer}img{max-width:100%}a{color:inherit}label{font-size:14px}input{accent-color:#006755}footer{padding-bottom:30px}#note{color:#006755} @media(max-width:800px){section{grid-template-columns:1fr}header{padding:12px 0}article{padding:15px}}
+
+#pose{background:url(https://navdeepch.github.io/SignBridge/guide.png) no-repeat;background-size:700% 518.25%;width:clamp(116px,16vw,172px);aspect-ratio:166/164;border-radius:14px}
+#practice{margin-bottom:12px}#practice h2{margin:0 0 10px}#target{font-size:42px;line-height:1.2}
+#feedback{font-weight:600;margin:10px 0;color:#006755}
+#mode{border:1px solid #24705c}#mode[aria-pressed=true]{background:#006755;color:white}
+#results{overflow-wrap:anywhere;line-height:2}#results span{display:inline-block;background:#fff0df;padding:0 7px;margin:3px;border-radius:6px}
+@media(max-width:800px){body.testing header small{display:none}body.testing article{padding:10px}body.testing canvas{max-height:34vh;object-fit:contain}body.testing section{gap:8px}body.testing #symbol{font-size:42px}body.testing article h2{margin:2px 0}body.testing button{padding:10px}}
+#symbol{font-size:clamp(32px,5vw,68px);overflow-wrap:anywhere}article{min-width:0}#engine{flex:1;min-width:170px}</style>
+<main><header><b>◩ &nbsp;SignBridge</b><small>ISL fingerspelling &nbsp; / &nbsp; On this device</small><button id=mode aria-pressed=false>A–Z test</button></header>
+<div class=row style="margin-bottom:14px"><select id=task aria-label="Recognition mode"><option value=abc>Letters · A–Z</option><option value=num>Numbers · 1–9</option><option value=words>My words</option></select><small id=engine role=status>Loading two-hand model…</small></div><section><article><video hidden playsinline muted></video><canvas width=640 height=480></canvas><div class=row style="margin-top:14px"><button class=go id=start disabled>Start camera</button><span id=status role=status>Loading hand tracker…</span><label><input id=mirror type=checkbox checked>Mirror</label></div></article>
+<article><div id=practice hidden>
+<div class=row style="gap:20px"><div id=pose role=img></div><div><h2 id=step></h2><b id=target></b><br><small>Match this pose</small></div></div>
+<div id=feedback role=status></div>
+<div class=row><button id=previous>Back</button><button id=retry>Retry</button><button class=dark id=next>Next →</button></div>
+</div><div id=results hidden></div><div id=live><h2>Current sign</h2><div class=row><span id=symbol>–</span><small id=score>Waiting for camera</small></div><progress id=hold value=0 max=1></progress>
+<div id=typing><div class=row><button class=dark id=add disabled>Add sign</button><label><input type=checkbox id=auto>Auto-add after 1 second</label></div>
+<h2>Text</h2><textarea id=out rows=3 placeholder="Your text appears here" aria-label="Recognized text"></textarea><div class=row><button id=space>Space</button><button id=back>⌫ Delete</button><button id=copy>Copy</button><button id=say>Read aloud</button><button id=clear>Clear</button></div>
+<p>Hold a sign steady. Lower both hands to repeat a character. You can edit the text directly.</p></div></div></article></section>
+<details open><summary>Teach a sign or correct a prediction</summary><p>Choose a character, click Teach, then hold the pose for two seconds. Repeat at slightly different angles. Personal examples take priority for similar poses. Teach 0 in Numbers mode. In My words, assign your own short word to a static pose. Moving signs are unsupported.</p>
+<div class=row><input hidden id=word maxlength=18 placeholder="Word to teach" aria-label="Word to teach" style="padding:12px;max-width:100%"><select aria-label="Character" id=letter></select><button class=dark id=teach disabled>Teach</button><button id=forget>Forget selected</button><small id=count></small></div><p id=note role=status></p></details>
+<details><summary>Sign guide · A–Z and 1–9</summary><p>Keep hands well lit and fully visible. Try switching Mirror if predictions look wrong. The A–Z model uses both hands. Guide poses come from a different dataset and may vary. The number model reads one hand. Unfamiliar poses can still produce confident guesses. Scores are model outputs, not measured accuracy.</p><img alt="ISL reference poses from MaitreeVaria" src="https://navdeepch.github.io/SignBridge/guide.png"></details>
+<footer><small>Camera frames stay on this device. Personal hand coordinates are saved in this browser when storage is available. &nbsp; <a href="https://github.com/MaitreeVaria/Indian-Sign-Language-Detection">Digits & guide · MaitreeVaria</a> · <a href="https://github.com/nitibudania/real-time-isl-recognition">A–Z · Nitibudania</a> · Google MediaPipe · <a href="https://github.com/NavdeepCh/SignBridge-Qwerty">Team Qwerty fork</a></small></footer>
+<details><summary>MediaPipe · Apache 2.0 license</summary><pre style="white-space:pre-wrap">
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+</pre></details></main>
+<script>const assets=[]</script><script src="https://navdeepch.github.io/SignBridge/data0.js"></script><script src="https://navdeepch.github.io/SignBridge/data1.js"></script><script src="https://navdeepch.github.io/SignBridge/data2.js"></script><script src="https://navdeepch.github.io/SignBridge/data3.js"></script><script src="https://navdeepch.github.io/SignBridge/data4.js"></script><script>
+// Numeric arrays from the pinned Joblib artifacts. Never deserialize Python objects.
+const upstream='nitibudania/real-time-isl-recognition', rev='90d7d8f31ea051ee67686b70f891740a46cbbe8e';
+async function artifact(name,hash){
+ for(const root of ['https://raw.githubusercontent.com/'+upstream+'/'+rev,'https://cdn.jsdelivr.net/gh/'+upstream+'@'+rev]){
+  try{
+   const response=await fetch(root+'/models/'+name+'.pkl',{signal:AbortSignal.timeout(16000)});
+   if(!response.ok)continue;
+   const data=await response.arrayBuffer();
+   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',data));
+   if(Array.from(digest,x=>x.toString(16).padStart(2,'0')).join('')===hash)return data;
+  }catch(e){console.warn(e)}
  }
-};
-stopBtn.onclick=stop;
-window.addEventListener('pagehide',stop);
-const speech=window.speechSynthesis;
-$('#cancel').onclick=()=>speech?.cancel();
-$('#speak').onclick=()=>{
- const text=$('textarea').value.trim();
- const info=$('#voice');
- if(!speech||!text){info.textContent=speech?'Enter a message first.':'Speech unavailable on this browser.';return}
- speech.cancel();
- info.textContent='';
- const utterance=new SpeechSynthesisUtterance(text);
- utterance.onerror=e=>{if(!['interrupted','canceled'].includes(e.error))info.textContent='Could not play speech on this device.'};
- speech.speak(utterance);
-};
+ throw Error('Could not verify '+name+'. Check access to GitHub and retry.');
+}
+async function loadAlphabet(){
+ return classifier(...await Promise.all([
+  artifact('isl_mlp_model','b3594ccba0be8a619229fca717e215d356587dcb57e73668ec9411f64dd2e978'),
+  artifact('scaler','bfdbd09ae7bc06109bfd7b1ee9461fd9af504d1ed6ff6a098df73322d3bfb2be')
+ ]));
+}
+function classifier(m,s){
+ const mean=new Float64Array(s,416,126),scale=new Float64Array(s,2560,126);
+ const layers=[[7008,215040,126,128],[136080,216112,128,64],[201664,216672,64,26]]
+ .map(([w,b,i,o])=>[new Float64Array(m,w,i*o),new Float64Array(m,b,o)]);
+ return features=>{
+  let x=Float64Array.from(features,(v,i)=>(v-mean[i])/scale[i]);
+  for(const [weights,bias] of layers){
+   const y=bias.slice();
+   for(let i=0;i<x.length;i++)for(let j=0;j<y.length;j++)y[j]+=x[i]*weights[i*y.length+j];
+   x=y.length===26?y:y.map(v=>Math.max(0,v));
+  }
+  const max=Math.max(...x);
+  return {letter:String.fromCharCode(65+x.indexOf(max)),score:1/x.reduce((a,v)=>a+Math.exp(v-max),0)};
+ };
+}
+function normalize(points){
+ const [p]=points;
+ const values=points.flatMap(q=>[q.x-p.x,q.y-p.y,q.z-p.z]);
+ const scale=Math.hypot(...values.slice(27,30));
+ return scale>1e-6?values.map(v=>v/scale):null;
+}
+
+let network,vector;
+const $=id=>document.getElementById(id), v=document.querySelector('video'), c=document.querySelector('canvas'),ctx=c.getContext('2d'),alphabet='123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ',out=$('out')
+for(let a of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789')$('letter').add(new Option(a,a))
+let db={},stream,detector,last='',since=0,locked='',empty=0,training=0,samples=[],ready='',prev=-1
+try{db=JSON.parse(localStorage.sbQwerty2||'{}')}catch{}
+const task=$('task');
+function chosen(){return task.value==='words'?'@'+$('word').value.trim().toUpperCase():$('letter').value}
+$('word').oninput=()=>{ $('word').value=$('word').value.replace(/[^a-zA-Z0-9 -]/g,'');count() };
+function count(){ $('count').textContent=(db[chosen()]?.length||0)+' examples for '+chosen() }
+function save(){count();try{localStorage.sbQwerty2=JSON.stringify(db)}catch{$('note').textContent+=' Saved for this session only.'}}
+$('letter').onchange=count;count()
+$('forget').onclick=()=>{delete db[chosen()];$('note').textContent='Examples removed for '+chosen();save()}
+function splash(){ctx.fillStyle='#0c2226';ctx.fillRect(0,0,640,480);ctx.textAlign='center';ctx.fillStyle='#94f2cb';ctx.font='600 26px system-ui';ctx.fillText('Sign to text',320,230);ctx.font='16px system-ui';ctx.fillStyle='white';ctx.fillText('Start the camera to begin fingerspelling',320,266)}
+splash()
+function bytes(s){let a=atob(s),b=new Uint8Array(a.length);for(let i=0;i<a.length;i++)b[i]=a.charCodeAt(i);return b}
+function url(s,type='text/javascript'){return URL.createObjectURL(new Blob([bytes(s)],{type}))}
+const w=new Float32Array(bytes(assets[0]).buffer)
+function predict(x){
+let offset=0
+for(let n of [1024,632,328,152,35]){
+let y=new Float32Array(n),bias=offset+n*x.length
+for(let i=0;i<n;i++){let z=w[bias+i];for(let j=0;j<x.length;j++)z+=x[j]*w[offset++];y[i]=n===35?z:Math.max(0,z)}
+offset+=n;x=y}
+let m=Math.max(...x),p=1/x.reduce((s,z)=>s+Math.exp(z-m),0)
+return [alphabet[x.indexOf(m)],p]}
+function norm(hand){
+let a=hand.flatMap(p=>[Math.min(639,Math.trunc(p.x*640)),Math.min(479,Math.trunc(p.y*480))])
+a=a.map((v,i)=>v-a[i%2]);let scale=Math.max(...a.map(Math.abs));return scale<24?null:a.map(v=>v/scale)}
+function features(h){
+let hands=h.slice().sort((a,b)=>a[0].x-b[0].x),a=hands.map(norm)
+if(!a.length||a.includes(null))return []
+if(a.length===1)return a[0]
+let [l,r]=hands.map(x=>x[0]),scale=Math.max(...hands.map(x=>Math.hypot(x[9].x-x[0].x,.75*(x[9].y-x[0].y))),.04)
+return [...a.flat(),...Array(6).fill([(r.x-l.x)/scale,.75*(r.y-l.y)/scale]).flat()]}
+function classify(a){
+let best=.115,key=''
+for(let k in db)if((task.value==='words'?k.startsWith('@'):task.value==='num'?/^[0-9]$/.test(k):/^[A-Z]$/.test(k)))for(let b of db[k])if(b.length===a.length){
+let d=Math.sqrt(a.reduce((s,v,i)=>s+(v-b[i])**2,0)/a.length)
+if(d<best){key=k;best=d}}
+if(key)return [key.replace(/^@/,''),'Personal sign']
+if(task.value==='words')return ['','Teach a word or try a saved pose']
+if(task.value==='abc'&&network){
+ if(!vector)return ['','Separate your hands slightly']
+ const {letter,score}=network(vector);
+ return score>=.86?[letter,'Model score '+Math.round(score*100)+'%']:['','Uncertain · adjust your pose']
+}
+if(task.value==='num'&&a.length>42)return ['','Show one hand']
+let [k,p]=predict(a.slice(0,42))
+if(a.length>42){let [j,q]=predict(a.slice(42,84));if(k!==j&&Math.min(p,q)>.85)return ['','Two predictions · teach this pose'];if(q>p){k=j;p=q}}
+if((task.value==='num')!==/^[1-9]$/.test(k))return ['','Try a different angle']
+return p>=.85?[k,'Model score '+Math.round(p*100)+'%']:['','Try another angle']}
+function reset(){last=ready='';$('add').disabled=true;$('hold').value=0;$('symbol').textContent='–'}
+function append(){if(!ready)return;out.value+=ready+(task.value==='words'?' ':'');locked=ready;ready='';$('add').disabled=true}
+$('say').onclick=()=>{if(!window.speechSynthesis||!out.value.trim())return; speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(out.value))};
+$('add').onclick=append;$('space').onclick=()=>out.value+=' ';$('back').onclick=()=>out.value=out.value.slice(0,-1);$('clear').onclick=()=>out.value=''
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(out.value);$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy',1200)}catch{out.select();$('note').textContent='Press Ctrl+C to copy.'}}
+function endTeach(){task.disabled=testing;$('word').disabled=false;training=0;$('letter').disabled=$('forget').disabled=$('mirror').disabled=false;$('teach').textContent='Teach'}
+$('teach').onclick=()=>{if(training){endTeach();$('note').textContent='Cancelled';return}if(chosen()==='@'){$('note').textContent='Enter a word first.';return}
+task.disabled=$('word').disabled=true;if(testing&&pos<26)answers[pos]=null;training=performance.now();samples=[];reset();$('letter').disabled=$('forget').disabled=$('mirror').disabled=true;$('teach').textContent='Cancel';$('note').textContent='Get ready…'}
+
+const letters='ABCDEFGHIJKLMNOPQRSTUVWXYZ',answers=Array(26).fill(null)
+let testing=false,pos=0
+function showStep(){
+ if(training){endTeach();$('note').textContent=''}
+ reset();locked=''
+ const done=pos===26,letter=letters[pos]
+ $('practice').hidden=!testing||done
+ $('results').hidden=!testing||!done
+ $('live').hidden=testing&&done
+ $('typing').hidden=testing
+ $('score').textContent=stream?'Show a sign':'Waiting for camera'
+ if(!testing)return
+ if(done){
+ const correct=answers.filter((a,i)=>a===letters[i]).length,skipped=answers.filter(a=>!a).length
+ $('results').innerHTML='<h2>Alphabet test complete</h2><strong>'+correct+' of 26 matched</strong><p>'+skipped+' skipped · '+(26-correct-skipped)+' different predictions</p><p>Target → prediction</p>'+answers.map((a,i)=>a===letters[i]?'':'<span>'+letters[i]+' → '+(a||'skipped')+'</span>').join('')+'<p>These results apply to this attempt only.</p><button class=dark id=again>Start again</button>'
+ $('again').onclick=()=>{answers.fill(null);pos=0;showStep()}
+ return}
+ const n=pos+9
+ $('pose').style.backgroundPosition=(n%7)*100/6+'% '+(Math.floor(n/7)*164.4/688*100)+'%'
+ $('pose').setAttribute('aria-label','ISL reference for '+letter)
+ $('step').textContent='Letter '+(pos+1)+' of 26'
+ $('target').textContent=letter
+ $('previous').disabled=!pos
+ $('next').textContent=pos===25?'Finish':'Next →'
+ $('letter').value=letter;count()
+ promptTest()
+}
+function promptTest(){
+ let result=answers[pos]
+ $('feedback').textContent=result?(result===letters[pos]?'Matched '+result:'Recorded '+result+' for '+letters[pos])+'. Retry or continue.':stream?'Hold steady for 1 second. Next skips this letter.':'Start the camera to test this pose.'
+}
+$('mode').onclick=()=>{
+ if(training)endTeach()
+ testing=!testing;task.disabled=testing;if(testing){task.value='abc';changeMode()}document.body.classList.toggle('testing',testing)
+ $('mode').textContent=testing?'Exit test':'A–Z test'
+ $('mode').setAttribute('aria-pressed',String(testing))
+ if(training){endTeach();$('note').textContent=''}
+ showStep()
+}
+$('next').onclick=()=>{if(pos<26){pos++;showStep()}}
+$('previous').onclick=()=>{if(pos>0){pos--;showStep()}}
+$('retry').onclick=()=>{answers[pos]=null;showStep()}
+function update(a,t){
+if(testing&&(pos===26||answers[pos])&&!training)return
+
+if(training){
+let d=t-training,k=chosen()
+if(d>1300&&a.length&&samples.length<12)samples.push(a)
+$('note').textContent=d<1300?'Get ready for '+k:'Hold '+k+' steady…'
+if(d>2600){endTeach();if(samples.length<4||samples.some(b=>b.length!==samples[0].length))$('note').textContent='Tracking changed. Please try again.'
+else{db[k]=[...(db[k]||[]),...samples].slice(-120);locked=k;$('note').textContent='Saved '+k+'. Lower your hands, then try it.';save()}}return}
+if(!a.length){if(testing)promptTest();if(!empty)empty=t;if(t-empty>300)locked='';reset();$('score').textContent='Show a sign';return}
+empty=0
+let [k,s]=classify(a)
+if(k!==last){reset();since=t;last=k}
+$('score').textContent=k&&locked===k?'Added · lower hands to repeat':s
+$('symbol').textContent=k||'–'
+if(testing){
+ if(!k){$('feedback').textContent='No clear prediction. Adjust your hands or skip.';return}
+ let elapsed=t-since
+ $('hold').value=elapsed/1000
+ if(elapsed>=1000){answers[pos]=k;promptTest()}
+ else $('feedback').textContent='Hold steady to record…'
+ return
+}
+if(!k||locked===k)return
+let dt=t-since;$('hold').value=dt/1000
+if(dt>=350){ready=k;$('add').disabled=false;if($('auto').checked&&dt>=1000)append()}}
+function changeMode(){
+ reset();locked='';$('note').textContent='';
+ $('word').hidden=task.value!=='words';$('letter').hidden=!$('word').hidden;
+ $('letter').replaceChildren();
+ for(const k of task.value==='num'?'1234567890':letters)$('letter').add(new Option(k,k));
+ count();
+ $('engine').textContent=task.value==='words'?'Personal poses only · teach a word below':task.value==='num'?'Single hand · teach zero below':network?'Two-hand model ready · A–Z':'Single-hand fallback · A–Z';
+}
+task.onchange=changeMode;
+$('mirror').onchange=()=>{reset();locked=''};
+function frame(t){
+if(!stream)return
+if(v.readyState>=2&&v.currentTime!==prev){
+prev=v.currentTime;ctx.save();if($('mirror').checked){ctx.translate(640,0);ctx.scale(-1,1)}ctx.drawImage(v,0,0,640,480);ctx.restore()
+try{const result=detector.detectForVideo(c,t),h=result.landmarks;
+vector=new Float64Array(126);
+const slots=new Set();
+for(let i=0;i<h.length;i++){
+ const side=(result.handedness||result.handednesses)?.[i]?.[0]?.categoryName;
+ const values=normalize(h[i]);
+ if(!side||slots.has(side)||!values){vector=null;break}
+ slots.add(side);vector.set(values,side==='Left'?0:63);
+}
+for(let hand of h)for(let p of hand){ctx.beginPath();ctx.arc(p.x*640,p.y*480,3,0,7);ctx.fillStyle='#86ffcd';ctx.fill()}
+update(features(h),t)}catch(e){stopCam();$('status').textContent=e.message;return}}
+requestAnimationFrame(frame)}
+function stopCam(){stream?.getTracks().forEach(t=>t.stop());stream=null;v.srcObject=null;reset();locked='';endTeach();$('teach').disabled=true;$('start').textContent='Start camera';$('status').textContent='Camera off';$('score').textContent='Waiting for camera';splash();if(testing&&pos<26)promptTest()}
+$('start').onclick=async()=>{if(stream)return stopCam()
+$('start').disabled=true
+try{stream=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480},audio:false});v.srcObject=stream;await v.play();$('teach').disabled=false;$('start').textContent='Stop camera';$('status').textContent='Live · local processing';requestAnimationFrame(frame)}
+catch(e){stopCam();$('status').textContent='Check camera permissions in Chrome or Edge. '+e.name}finally{$('start').disabled=false}}
+onpagehide=stopCam
+async function init(){
+try{network=await loadAlphabet()}catch(e){console.warn(e)}
+changeMode();
+let {HandLandmarker}=await import(url(assets[1]))
+detector=await HandLandmarker.createFromOptions({wasmLoaderPath:url(assets[2]),wasmBinaryPath:url(assets[3],'application/wasm')},{baseOptions:{modelAssetBuffer:bytes(assets[4])},runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.45})
+$('start').disabled=false;$('status').textContent='Ready · allow camera access'}
+init().catch(e=>{$('status').textContent='Model load failed. '+e.message;console.error(e)})
 </script></html>
