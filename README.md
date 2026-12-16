@@ -2,9 +2,9 @@
 
 [Open the live app](https://navdeepch.github.io/SignBridge-Qwerty/) · [Browser source](docs/index.html)
 
-Select **Letters**, wait for **Two-hand model ready**, start the camera and keep your wrists visible. Hold still, then choose Add sign or enable Auto-add. Lower hands briefly to repeat. A–Z test records predictions separately from the reference targets. The guide uses a different dataset, so poses can differ. Try Mirror or save personal examples if a pose is repeatedly wrong.
+Select **Letters**, wait for **Two-hand model ready**, start the camera and keep your wrists visible. Hold still, then choose Add sign or enable Auto-add. Lower hands briefly to repeat. Select **Test A–Z + 1–9**. Show the reference pose and click **Check sign**. Hold steady until the result appears. Each attempt needs at least four matching frames and a 65% majority. The expected symbol is used only to score the output. The test switches from letter to digit mode after Z. Retry the pose, teach a correction, or press Next. The summary lets you revisit individual signs. The guide uses a different dataset, so poses can differ. Try Mirror or save personal examples if a pose is repeatedly wrong.
 
-Numbers uses a one-hand 1–9 classifier. Teach zero manually. My words learns your own static poses from examples stored in this browser. It cannot translate moving signs or full sentences. Video is processed locally. Speech uses your browser's voice service.
+Numbers uses a one-hand 1–9 classifier plus finger geometry. The browser also tries to extract pose templates from the guide image and compare mirrored poses. Incomplete hand tracking, overlap, and changing lighting can affect results. On devices without WebGL 2 the fallback uses TensorFlow.js and its MediaPipe Hands Lite models via jsDelivr and TF Hub. These downloads require internet access. Teach zero manually. My words learns your own static poses from examples stored in this browser. It cannot translate moving signs or full sentences. Video is processed locally. Speech uses your browser's voice service.
 
 ## Models and checks
 
@@ -12,6 +12,8 @@ Numbers uses a one-hand 1–9 classifier. Teach zero manually. My words learns y
 - The tracker, [MaitreeVaria guide and secondary classifier](https://github.com/MaitreeVaria/Indian-Sign-Language-Detection) load from [SignBridge](https://github.com/NavdeepCh/SignBridge/tree/main/docs). Keep that deployment available. If the two-hand download fails, the status identifies the single-hand fallback.
 - Run `node tests/alphabet.mjs` with Node 20+ and internet access. On 653 sampled rows of the upstream landmark data, 652 top predictions matched. At the app threshold, 638 matched, one was wrong and 14 were withheld. These rows may overlap training data. This checks the numerical port and does not estimate accuracy on new users.
 - Serve locally with `python -m http.server 8080 -d docs` and open http://localhost:8080. GitHub Pages uses main and /docs.
+
+Run `node tests/practice.cjs` for the 35-step interaction checks and `node tests/digits.cjs` for synthetic digit geometry. Neither test measures webcam accuracy.
 
 ## Original Team Qwerty project
 
