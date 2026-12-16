@@ -327,23 +327,35 @@ function lookup(a,bank,limit){
  return ranked.length&&(!ranked[1]||ranked[0][1]<.87*ranked[1][1])?ranked[0][0]:'';
 }
 async function learnGuide(){
+ const cacheKey='sbGuide-v4-'+(detector.cpu?'tf':'mp');
+ try{
+  const saved=JSON.parse(localStorage.getItem(cacheKey));
+  if(saved?.length){
+   gallery.push(...saved);
+   $('coverage').textContent='Guide matching active for '+new Set(saved.map(x=>x[0])).size+' of 35 poses.';
+   return
+  }
+ }catch{}
+ if(detector.slow){$('coverage').textContent='Using trained models without guide matching on this device.';return}
  const img=document.querySelector('img');
  await img.decode();
  const tile=document.createElement('canvas');tile.width=384;tile.height=288;
- const g=tile.getContext('2d',{willReadFrequently:true}),found=new Set();
+ const started=performance.now(),g=tile.getContext('2d',{willReadFrequently:true}),found=new Set();
  for(const size of detector.cpu?[240]:[274,218]){
   for(const [n,k] of [...digits+letters].entries()){
    const count=digits.includes(k)||single.includes(k)?1:2;
    g.fillStyle='#100f19';g.fillRect(0,0,384,288);
    g.drawImage(img,n%7*166,Math.floor(n/7)*164.4,166,164,192-size/2,144-size/2,size,size);
+   if(detector.cpu&&n>0&&performance.now()-started>7000)break;
    const hands=(await detector.detect(tile)).landmarks;
    if(hands.length===count){
     const f=features(hands);
     if(f.length){gallery.push([k,f]);found.add(k)}
    }
-   if(n%5===0){$('status').textContent='Reading guide · '+found.size+' poses';await new Promise(r=>setTimeout(r,0))}
+   if(detector.cpu||n%5===0){$('status').textContent='Reading guide · '+found.size+' poses';await new Promise(r=>setTimeout(r,0))}
   }
  }
+ if(found.size>10)try{localStorage.setItem(cacheKey,JSON.stringify(gallery))}catch{}
  $('coverage').textContent='Guide matching active for '+found.size+' of 35 poses. Other signs use the classifiers or your examples.';
 }
 // Keep number gestures separate from similar letter shapes, e.g. V and 2.
@@ -456,7 +468,7 @@ function vote(k,t){
  if(elapsed<850)return
  votes.push(k)
  $('feedback').textContent='Hold steady…'
- if(elapsed<2350||(detector?.cpu&&elapsed<4800&&votes.length<6))return
+ if(elapsed<2350||(detector?.cpu&&elapsed<6500&&votes.length<6))return
  const counts=new Map()
  for(const v of votes)if(v)counts.set(v,(counts.get(v)||0)+1)
  const top=[...counts].sort((a,b)=>b[1]-a[1])[0]
@@ -529,7 +541,12 @@ async function loadCPU(){
   });
  }
  await script('@tensorflow/tfjs@4.22.0/dist/tf.min.js');
- await tf.setBackend('cpu');await tf.ready();
+ try{
+  await script('@tensorflow/tfjs-backend-wasm@4.22.0/dist/tf-backend-wasm.js');
+  tf.wasm.setWasmPaths('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm@4.22.0/dist/');
+  if(!await tf.setBackend('wasm'))throw Error('WASM unavailable');
+ }catch{await tf.setBackend('cpu')}
+ await tf.ready();
  await script('@tensorflow-models/hand-pose-detection@2.0.1/dist/hand-pose-detection.min.js');
  const hp=window.handPoseDetection;
  const model=await hp.createDetector(hp.SupportedModels.MediaPipeHands,{runtime:'tfjs',modelType:'lite',maxHands:2});
@@ -541,7 +558,7 @@ async function loadCPU(){
    return pts.map((p,i)=>({x:p.x/image.width,y:p.y/image.height,z:(world?world[i].z*ratio:0)/image.width}));
   }),handedness:hands.map(h=>[{categoryName:h.handedness}])};
  }
- return {cpu:true,detect:img=>track(img,true),detectForVideo:img=>track(img),setOptions:async()=>model.reset()};
+ return {cpu:true,slow:tf.getBackend()!=='wasm',detect:img=>track(img,true),detectForVideo:img=>track(img),setOptions:async()=>model.reset()};
 }
 async function loadTracker(){
  if(!document.createElement('canvas').getContext('webgl2'))throw Error('No WebGL 2');
