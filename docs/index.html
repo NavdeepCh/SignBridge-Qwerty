@@ -331,12 +331,12 @@ async function learnGuide(){
  await img.decode();
  const tile=document.createElement('canvas');tile.width=384;tile.height=288;
  const g=tile.getContext('2d',{willReadFrequently:true}),found=new Set();
- for(const size of [274,218]){
+ for(const size of detector.cpu?[240]:[274,218]){
   for(const [n,k] of [...digits+letters].entries()){
    const count=digits.includes(k)||single.includes(k)?1:2;
    g.fillStyle='#100f19';g.fillRect(0,0,384,288);
    g.drawImage(img,n%7*166,Math.floor(n/7)*164.4,166,164,192-size/2,144-size/2,size,size);
-   const hands=detector.detect(g.getImageData(0,0,384,288)).landmarks;
+   const hands=(await detector.detect(tile)).landmarks;
    if(hands.length===count){
     const f=features(hands);
     if(f.length){gallery.push([k,f]);found.add(k)}
@@ -456,7 +456,7 @@ function vote(k,t){
  if(elapsed<850)return
  votes.push(k)
  $('feedback').textContent='Hold steady…'
- if(elapsed<2350)return
+ if(elapsed<2350||(detector?.cpu&&elapsed<4800&&votes.length<6))return
  const counts=new Map()
  for(const v of votes)if(v)counts.set(v,(counts.get(v)||0)+1)
  const top=[...counts].sort((a,b)=>b[1]-a[1])[0]
@@ -474,7 +474,7 @@ if(training){
 let d=t-training,k=chosen()
 if(d>1300&&a.length&&samples.length<12)samples.push(a)
 $('note').textContent=d<1300?'Get ready for '+k:'Hold '+k+' steady…'
-if(d>2600){endTeach();if(samples.length<4||samples.some(b=>b.length!==samples[0].length))$('note').textContent='Tracking changed. Please try again.'
+if(d>(detector.cpu?4000:2600)){endTeach();if(samples.length<4||samples.some(b=>b.length!==samples[0].length))$('note').textContent='Tracking changed. Please try again.'
 else{db[k]=[...(db[k]||[]),...samples].slice(-120);locked=k;$('note').textContent='Saved '+k+'. Lower your hands, then try it.';save()}}return}
 if(!a.length){if(testing&&trial){vote('',t);return}if(!empty)empty=t;if(t-empty>300)locked='';reset();$('score').textContent='Show a sign';return}
 empty=0
@@ -496,11 +496,12 @@ function changeMode(){
 }
 task.onchange=changeMode;
 $('mirror').onchange=()=>{reset();locked=''};
-function frame(t){
+async function frame(t){
 if(!stream)return
 if(v.readyState>=2&&v.currentTime!==prev){
 if(t-lastSeen>350)reset();lastSeen=t;prev=v.currentTime;ctx.save();if($('mirror').checked){ctx.translate(640,0);ctx.scale(-1,1)}ctx.drawImage(v,0,0,640,480);ctx.restore()
-try{const result=detector.detectForVideo(c,t),h=result.landmarks;
+try{const session=stream,result=await detector.detectForVideo(c,t),h=result.landmarks;
+if(stream!==session)return;
 tracked=h;vector=new Float64Array(126);
 const slots=new Set();
 for(let i=0;i<h.length;i++){
@@ -519,13 +520,45 @@ $('start').disabled=true
 try{stream=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480},audio:false});prev=-1;v.srcObject=stream;stream.getVideoTracks()[0].onended=()=>{if(stream)stopCam()};await v.play();$('teach').disabled=false;$('start').textContent='Stop camera';$('status').textContent='Live · local processing';promptTest();requestAnimationFrame(frame)}
 catch(e){stopCam();$('status').textContent='Check camera permissions in Chrome or Edge. '+e.name}finally{$('start').disabled=false}}
 onpagehide=stopCam
+async function loadCPU(){
+ $('status').textContent='Loading CPU hand tracker…';
+ async function script(src){
+  return new Promise((resolve,reject)=>{
+   const tag=document.createElement('script');tag.src='https://cdn.jsdelivr.net/npm/'+src;
+   tag.onload=resolve;tag.onerror=()=>reject(Error('Could not load '+src));document.head.appendChild(tag);
+  });
+ }
+ await script('@tensorflow/tfjs@4.22.0/dist/tf.min.js');
+ await tf.setBackend('cpu');await tf.ready();
+ await script('@tensorflow-models/hand-pose-detection@2.0.1/dist/hand-pose-detection.min.js');
+ const hp=window.handPoseDetection;
+ const model=await hp.createDetector(hp.SupportedModels.MediaPipeHands,{runtime:'tfjs',modelType:'lite',maxHands:2});
+ async function track(image,still=false){
+  const hands=await model.estimateHands(image,{flipHorizontal:false,staticImageMode:still});
+  return {landmarks:hands.map(h=>{
+   const pts=h.keypoints,world=h.keypoints3D;
+   const ratio=world?Math.hypot(pts[9].x-pts[0].x,pts[9].y-pts[0].y)/Math.max(.001,Math.hypot(world[9].x-world[0].x,world[9].y-world[0].y)):0;
+   return pts.map((p,i)=>({x:p.x/image.width,y:p.y/image.height,z:(world?world[i].z*ratio:0)/image.width}));
+  }),handedness:hands.map(h=>[{categoryName:h.handedness}])};
+ }
+ return {cpu:true,detect:img=>track(img,true),detectForVideo:img=>track(img),setOptions:async()=>model.reset()};
+}
+async function loadTracker(){
+ if(!document.createElement('canvas').getContext('webgl2'))throw Error('No WebGL 2');
+ 
+let {HandLandmarker}=await import(url(assets[1]))
+detector=await HandLandmarker.createFromOptions({wasmLoaderPath:url(assets[2]),wasmBinaryPath:url(assets[3],'application/wasm')},{baseOptions:{modelAssetBuffer:bytes(assets[4])},runningMode:'IMAGE',numHands:2,minHandDetectionConfidence:.32,minHandPresenceConfidence:.35})
+detector.detect(c)
+}
 async function init(){
 try{network=await loadAlphabet()}catch(e){console.warn(e)}
 changeMode();
-let {HandLandmarker}=await import(url(assets[1]))
-detector=await HandLandmarker.createFromOptions({wasmLoaderPath:url(assets[2]),wasmBinaryPath:url(assets[3],'application/wasm')},{baseOptions:{modelAssetBuffer:bytes(assets[4])},runningMode:'IMAGE',numHands:2,minHandDetectionConfidence:.32,minHandPresenceConfidence:.35})
+try{await loadTracker()}catch(e){
+ console.warn(e);detector=await loadCPU();await detector.detect(c)
+}
 try{await learnGuide()}catch(e){$('coverage').textContent='Guide matching unavailable · '+e.message.slice(0,170)}
 await detector.setOptions({runningMode:'VIDEO',minHandDetectionConfidence:.45,minHandPresenceConfidence:.45})
-$('start').disabled=false;$('status').textContent='Ready · allow camera access'}
-init().catch(e=>{$('status').textContent='Model load failed. '+e.message;console.error(e)})
+await detector.detectForVideo(c,performance.now());
+$('start').disabled=false;$('status').textContent=detector.cpu?'CPU ready · allow camera access':'Ready · allow camera access'}
+init().catch(e=>{$('status').textContent='Tracker failed. Enable graphics acceleration in Chrome or Edge and reload. '+e.message;console.error(e)})
 </script></html>
