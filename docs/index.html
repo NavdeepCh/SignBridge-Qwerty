@@ -327,16 +327,16 @@ function lookup(a,bank,limit){
  return ranked.length&&(!ranked[1]||ranked[0][1]<.87*ranked[1][1])?ranked[0][0]:'';
 }
 async function learnGuide(){
- const img=new Image();img.crossOrigin='anonymous';img.src=document.querySelector('img').src;
+ const img=document.querySelector('img');
  await img.decode();
  const tile=document.createElement('canvas');tile.width=384;tile.height=288;
- const g=tile.getContext('2d'),found=new Set();
+ const g=tile.getContext('2d',{willReadFrequently:true}),found=new Set();
  for(const size of [274,218]){
   for(const [n,k] of [...digits+letters].entries()){
    const count=digits.includes(k)||single.includes(k)?1:2;
    g.fillStyle='#100f19';g.fillRect(0,0,384,288);
    g.drawImage(img,n%7*166,Math.floor(n/7)*164.4,166,164,192-size/2,144-size/2,size,size);
-   const hands=detector.detect(tile).landmarks;
+   const hands=detector.detect(g.getImageData(0,0,384,288)).landmarks;
    if(hands.length===count){
     const f=features(hands);
     if(f.length){gallery.push([k,f]);found.add(k)}
@@ -524,7 +524,7 @@ try{network=await loadAlphabet()}catch(e){console.warn(e)}
 changeMode();
 let {HandLandmarker}=await import(url(assets[1]))
 detector=await HandLandmarker.createFromOptions({wasmLoaderPath:url(assets[2]),wasmBinaryPath:url(assets[3],'application/wasm')},{baseOptions:{modelAssetBuffer:bytes(assets[4])},runningMode:'IMAGE',numHands:2,minHandDetectionConfidence:.32,minHandPresenceConfidence:.35})
-try{await learnGuide()}catch(e){$('coverage').textContent='Guide matching unavailable · using trained models.'}
+try{await learnGuide()}catch(e){$('coverage').textContent='Guide matching unavailable · '+e.message.slice(0,170)}
 await detector.setOptions({runningMode:'VIDEO',minHandDetectionConfidence:.45,minHandPresenceConfidence:.45})
 $('start').disabled=false;$('status').textContent='Ready · allow camera access'}
 init().catch(e=>{$('status').textContent='Model load failed. '+e.message;console.error(e)})
